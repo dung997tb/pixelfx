@@ -3,7 +3,7 @@
 //
 //   node tools/index.mjs
 
-import { writeFileSync, readFileSync } from "node:fs";
+import { writeFileSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, FX_DIR, allIds, loadEffect } from "./lib/fxlib.mjs";
 import { categories } from "../src/fx/categories.js";
@@ -66,3 +66,21 @@ let text = readFileSync(readme, "utf8");
 text = text.replace(/<!-- count -->[\s\S]*?<!-- \/count -->/, `<!-- count -->${ids.length}<!-- /count -->`);
 text = text.replace(/<!-- catalog -->[\s\S]*?<!-- \/catalog -->/, `<!-- catalog -->\n${table}\n<!-- /catalog -->`);
 writeFileSync(readme, text);
+
+// Translated READMEs keep their own category names: sync only the numbers (the total
+// count and each catalog row, matched by position), never the prose or the table text.
+const counts = categories
+  .map((c) => metas.filter((m) => m.id.startsWith(c.id + "/")).length)
+  .filter((n) => n);
+for (const name of readdirSync(ROOT).filter((f) => /^README\.[a-z-]+\.md$/i.test(f))) {
+  const path = join(ROOT, name);
+  let translated = readFileSync(path, "utf8");
+  translated = translated.replace(/<!-- count -->[\s\S]*?<!-- \/count -->/, `<!-- count -->${ids.length}<!-- /count -->`);
+  let row = 0;
+  translated = translated.replace(/(<!-- catalog -->[\s\S]*?<!-- \/catalog -->)/, (block) =>
+    block.replace(/^\| \*\*[^|]+\*\* \| \d+ \|/gm, (line) =>
+      row < counts.length ? line.replace(/\| \d+ \|/, `| ${counts[row++]} |`) : line));
+  if (row !== counts.length)
+    console.error(`${name}: catalog has ${row} rows, expected ${counts.length}; numbers may be stale`);
+  writeFileSync(path, translated);
+}
